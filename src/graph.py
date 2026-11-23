@@ -36,6 +36,7 @@ def build_graph(root, fetch, excluded=None):
     """Обойти граф явным стеком DFS и обнаружить обратные рёбра."""
     graph = {}
     cycles = []
+    order = []
     active = {}
 
     def enter(package):
@@ -52,10 +53,11 @@ def build_graph(root, fetch, excluded=None):
         child = next(children, None)
         if child is None:
             stack.pop()
+            order.append(package)
             del active[package]
         elif child in active:
             start = active[child]
             cycles.append([node for node, _ in stack[start:]] + [child])
         elif child not in graph:
             enter(child)
-    return graph, cycles
+    return graph, cycles, order

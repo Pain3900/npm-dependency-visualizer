@@ -37,6 +37,7 @@ def parse_args(argv=None):
     parser.add_argument("--test", action="store_true", help="тестовый JSON")
     parser.add_argument("--ascii", action="store_true", help="ASCII-дерево")
     parser.add_argument("--filter", metavar="TEXT", help="исключить по имени")
+    parser.add_argument("--order", action="store_true", help="порядок загрузки")
     args = parser.parse_args(argv)
     pattern = TEST_NAME if args.test else NPM_NAME
     if not re.fullmatch(pattern, args.package):
@@ -60,15 +61,26 @@ def repository_fetch(args):
     return lambda package: npm_dependencies(args.repo, package)
 
 
+def print_load_order(cycles, order):
+    """Вывести зависимости перед пакетами, которым они нужны."""
+    if cycles:
+        chain = " -> ".join(cycles[0])
+        raise SystemExit(f"Порядок загрузки невозможен: цикл {chain}")
+    print(" -> ".join(order))
+
+
 def main():
     """Построить и вывести граф."""
     args = parse_args()
     try:
-        graph, cycles = build_graph(
+        graph, cycles, order = build_graph(
             args.package, repository_fetch(args), args.filter,
         )
     except (OSError, ValueError) as error:
         raise SystemExit(f"Ошибка: {error}") from None
+    if args.order:
+        print_load_order(cycles, order)
+        return
     for package, children in graph.items():
         print(f"{package}: {', '.join(children) or '—'}")
     for cycle in cycles:
