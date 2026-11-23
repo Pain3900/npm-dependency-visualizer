@@ -2,11 +2,14 @@
 
 import argparse
 import re
+import sys
+import webbrowser
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from graph import TEST_NAME, build_graph, test_repository
 from registry import npm_dependencies
+from visual import ascii_tree, mermaid, svg
 
 
 NPM_NAME = r"(?:@[a-z0-9._-]+/)?[a-z0-9][a-z0-9._-]*"
@@ -35,9 +38,13 @@ def parse_args(argv=None):
     parser.add_argument("--package", required=True, help="имя пакета")
     parser.add_argument("--repo", required=True, help="URL или путь к JSON")
     parser.add_argument("--test", action="store_true", help="тестовый JSON")
-    parser.add_argument("--ascii", action="store_true", help="ASCII-дерево")
     parser.add_argument("--filter", metavar="TEXT", help="исключить по имени")
-    parser.add_argument("--order", action="store_true", help="порядок загрузки")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--order", action="store_true", help="порядок загрузки")
+    modes.add_argument("--ascii", action="store_true", help="ASCII-дерево")
+    parser.add_argument(
+        "--no-open", action="store_true", help="сохранить SVG без браузера"
+    )
     args = parser.parse_args(argv)
     pattern = TEST_NAME if args.test else NPM_NAME
     if not re.fullmatch(pattern, args.package):
@@ -69,6 +76,21 @@ def print_load_order(cycles, order):
     print(" -> ".join(order))
 
 
+def visualize(args, graph):
+    """Сохранить граф и показать его в браузере или в терминале."""
+    source = mermaid(graph)
+    output = Path("graph.svg").resolve()
+    Path("graph.mmd").write_text(source, encoding="utf-8")
+    output.write_text(svg(graph, args.package), encoding="utf-8")
+    if args.ascii:
+        print(ascii_tree(args.package, graph))
+    else:
+        print(source, end="")
+        print(f"SVG: {output}")
+        if not args.no_open and not webbrowser.open(output.as_uri()):
+            print("Откройте SVG по указанному пути.", file=sys.stderr)
+
+
 def main():
     """Построить и вывести граф."""
     args = parse_args()
@@ -76,15 +98,15 @@ def main():
         graph, cycles, order = build_graph(
             args.package, repository_fetch(args), args.filter,
         )
+        if args.order:
+            print_load_order(cycles, order)
+            return
+        visualize(args, graph)
     except (OSError, ValueError) as error:
         raise SystemExit(f"Ошибка: {error}") from None
-    if args.order:
-        print_load_order(cycles, order)
-        return
-    for package, children in graph.items():
-        print(f"{package}: {', '.join(children) or '—'}")
     for cycle in cycles:
-        print(f"Цикл: {' -> '.join(cycle)}")
+        chain = " -> ".join(cycle)
+        print(f"Цикл: {chain}", file=sys.stderr)
 
 
 if __name__ == "__main__":
