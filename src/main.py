@@ -5,11 +5,11 @@ import re
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from graph import TEST_NAME, build_graph, test_repository
 from registry import npm_dependencies
 
 
 NPM_NAME = r"(?:@[a-z0-9._-]+/)?[a-z0-9][a-z0-9._-]*"
-TEST_NAME = r"[A-Z]+"
 
 
 def valid_url(value):
@@ -50,17 +50,29 @@ def parse_args(argv=None):
     return args
 
 
-def main():
-    """Запустить приложение."""
-    args = parse_args()
+def repository_fetch(args):
+    """Подготовить источник списков зависимостей."""
     if args.test:
-        raise SystemExit("Тестовый репозиторий появится на следующем этапе.")
+        packages = test_repository(args.repo)
+        if args.package not in packages:
+            raise ValueError(f"пакет {args.package} отсутствует в репозитории")
+        return packages.__getitem__
+    return lambda package: npm_dependencies(args.repo, package)
+
+
+def main():
+    """Построить и вывести граф."""
+    args = parse_args()
     try:
-        dependencies = npm_dependencies(args.repo, args.package)
+        graph, cycles = build_graph(
+            args.package, repository_fetch(args), args.filter,
+        )
     except (OSError, ValueError) as error:
-        raise SystemExit(f"Ошибка реестра: {error}") from None
-    for name, spec in sorted(dependencies.items()):
-        print(f"{name} {spec}")
+        raise SystemExit(f"Ошибка: {error}") from None
+    for package, children in graph.items():
+        print(f"{package}: {', '.join(children) or '—'}")
+    for cycle in cycles:
+        print(f"Цикл: {' -> '.join(cycle)}")
 
 
 if __name__ == "__main__":
