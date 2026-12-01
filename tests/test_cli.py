@@ -33,3 +33,19 @@ class CliTests(unittest.TestCase):
                 result = run_cli(*args)
                 self.assertEqual(result.returncode, 2)
                 self.assertIn(option, result.stderr)
+
+    def test_load_order(self):
+        for root, order in (("A", "D -> B -> C -> A"), ("H", "H")):
+            with self.subTest(root=root):
+                result = run_cli(
+                    "--package", root, "--repo", "tests/repository.json",
+                    "--test", "--order",
+                )
+                self.assertEqual(result.returncode, 0)
+                self.assertEqual(result.stdout.strip(), order)
+        result = run_cli(
+            "--package", "E", "--repo", "tests/repository.json",
+            "--test", "--order",
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("E -> F -> G -> E", result.stderr)
